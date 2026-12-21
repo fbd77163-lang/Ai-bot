@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QX Signal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#EDF1F4; --surface:#FFFFFF; --ink:#14202B; --muted:#5F7080; --line:#CBD5DD;
+  --up:#0E8A6B; --down:#D2433B; --flat:#6B7C8A; --grid:rgba(20,32,43,.05);
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#0F1720; --surface:#16212C; --ink:#E6EDF3; --muted:#93A4B3; --line:#2A3947;
+    --up:#38C39A; --down:#FF6B62; --flat:#8797A5; --grid:rgba(230,237,243,.045);
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; min-height:100vh; color:var(--ink); background:var(--bg);
+  background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:24px 24px;
+  font-family:"Schibsted Grotesk",system-ui,-apple-system,"Noto Sans Bengali","Segoe UI",sans-serif;
+  padding:max(16px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom));
+}
+main{max-width:480px; margin:0 auto}
+header{display:flex; align-items:baseline; justify-content:space-between; margin:8px 0 18px}
+h1{font-size:28px; font-weight:800; letter-spacing:-.02em; margin:0}
+header a{color:var(--muted); font-size:14px; text-decoration:none; border-bottom:1px solid var(--line); padding-bottom:1px}
+header a:focus-visible,button:focus-visible{outline:2px solid var(--ink); outline-offset:2px}
+
+.panel{background:var(--surface); border:1px solid var(--line); border-radius:10px}
+.controls{padding:14px}
+.label{font-size:13px; color:var(--muted); margin:0 0 8px}
+.row{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px}
+.row:last-of-type{margin-bottom:18px}
+.chip{
+  font:inherit; font-size:15px; font-weight:600; color:var(--ink); background:transparent;
+  border:1px solid var(--line); border-radius:6px; padding:9px 14px; min-height:44px; cursor:pointer;
+}
+.chip[aria-pressed="true"]{background:var(--ink); color:var(--surface); border-color:var(--ink)}
+.go{
+  width:100%; min-height:52px; font:inherit; font-size:17px; font-weight:800; cursor:pointer;
+  color:var(--surface); background:var(--ink); border:0; border-radius:8px;
+}
+.go:disabled{opacity:.6; cursor:progress}
+
+.result{margin-top:14px; padding:16px}
+.empty{color:var(--muted); font-size:15px; line-height:1.5; margin:0}
+.dir{font-size:56px; line-height:1; font-weight:800; letter-spacing:-.03em; margin:0 0 4px}
+.dir.up{color:var(--up)} .dir.down{color:var(--down)} .dir.flat{color:var(--flat)}
+.meta{font-size:13px; color:var(--muted); margin:0 0 16px}
+
+.meter{display:flex; gap:4px; margin-bottom:6px}
+.seg{flex:1; height:14px; border-radius:2px; opacity:.22}
+.seg.d{background:var(--down)} .seg.f{background:var(--flat)} .seg.u{background:var(--up)}
+.seg.on{opacity:1}
+.ends{display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-bottom:16px}
+
+.spark{width:100%; height:80px; display:block; margin-bottom:14px}
+.spark .price{fill:none; stroke:var(--ink); stroke-width:1.6}
+.spark .ema{fill:none; stroke:var(--muted); stroke-width:1.2; stroke-dasharray:3 3}
+
+dl{margin:0}
+.ind{display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-top:1px solid var(--line); font-size:15px}
+.ind dt{color:var(--muted)}
+.ind dd{margin:0; font-weight:600}
+.ind dd.up{color:var(--up)} .ind dd.down{color:var(--down)} .ind dd.flat{color:var(--flat)}
+
+.note{font-size:13px; line-height:1.55; color:var(--muted); margin:16px 2px 0}
+.err{color:var(--down); font-size:15px; line-height:1.5; margin:0}
+@media (prefers-reduced-motion:no-preference){ .go{transition:opacity .15s} }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>QX Signal</h1>
+    <a href="https://qxbroker.com" target="_blank" rel="noopener">Quotex খোলো</a>
+  </header>
+
+  <section class="panel controls" aria-label="Settings">
+    <p class="label" id="lp">Pair</p>
+    <div class="row" id="pairs" role="group" aria-labelledby="lp"></div>
+    <p class="label" id="lt">Timeframe</p>
+    <div class="row" id="tfs" role="group" aria-labelledby="lt"></div>
+    <button class="go" id="go" type="button">Generate</button>
+  </section>
+
+  <section class="panel result" id="out" aria-live="polite">
+    <p class="empty">Pair আর timeframe বেছে Generate চাপো। চার্টের শেষ ২০০টা candle দেখে signal আসবে।</p>
+  </section>
+
+  <p class="note">এটা indicator-ভিত্তিক বিশ্লেষণ, জেতার নিশ্চয়তা নয়। আগে demo account-এ পরীক্ষা করো। Quotex-এর OTC চার্টের সাথে এই data নাও মিলতে পারে।</p>
+</main>
+
+<script>
+const PAIRS = [["BTC","BTCUSDT"],["ETH","ETHUSDT"],["BNB","BNBUSDT"],["SOL","SOLUSDT"],["XRP","XRPUSDT"],["EUR","EURUSDT"]];
+const TFS = ["1m","5m","15m"];
+const HOSTS = ["https://api.binance.com","https://data-api.binance.vision"];
+let pair = "BTCUSDT", tf = "1m";
+
+const $ = id => document.getElementById(id);
+
+function chips(el, items, get, set){
+  el.innerHTML = "";
+  items.forEach(it => {
+    const [label, value] = get(it);
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = label;
+    b.setAttribute("aria-pressed", String(value === set.current()));
+    b.addEventListener("click", () => {
+      set.apply(value);
+      [...el.children].forEach(c => c.setAttribute("aria-pressed","false"));
+      b.setAttribute("aria-pressed","true");
+    });
+    el.appendChild(b);
+  });
+}
+chips($("pairs"), PAIRS, p => [p[0], p[1]], {current:()=>pair, apply:v=>pair=v});
+chips($("tfs"), TFS, t => [t, t], {current:()=>tf, apply:v=>tf=v});
+
+async function getCloses(sym, interval){
+  let last;
+  for (const h of HOSTS){
+    try{
+      const r = await fetch(`${h}/api/v3/klines?symbol=${sym}&interval=${interval}&limit=200`);
+      if(!r.ok) throw new Error("HTTP " + r.status);
+      const a = await r.json();
+      return a.map(k => parseFloat(k[4]));
+    }catch(e){ last = e; }
+  }
+  throw last;
+}
+
+function ema(v, p){
+  const k = 2/(p+1), out = [v[0]];
+  for(let i=1;i<v.length;i++) out.push(v[i]*k + out[i-1]*(1-k));
+  return out;
+}
+function rsi(v, p){
+  let g=0, l=0;
+  for(let i=1;i<=p;i++){ const d=v[i]-v[i-1]; if(d>=0) g+=d; else l-=d; }
+  let ag=g/p, al=l/p;
+  for(let i=p+1;i<v.length;i++){
+    const d=v[i]-v[i-1];
+    ag=(ag*(p-1)+Math.max(d,0))/p;
+    al=(al*(p-1)+Math.max(-d,0))/p;
+  }
+  return al===0 ? 100 : 100 - 100/(1+ag/al);
+}
+
+function analyze(c){
+  const eF = ema(c,9), eS = ema(c,21);
+  const e12 = ema(c,12), e26 = ema(c,26);
+  const macd = c.map((_,i)=>e12[i]-e26[i]);
+  const sig = ema(macd,9);
+  const hist = macd[macd.length-1] - sig[sig.length-1];
+  const r = rsi(c,14);
+  const price = c[c.length-1];
+  const vEma = eF.at(-1) > eS.at(-1) ? 1 : -1;
+  const vMacd = hist > 0 ? 1 : -1;
+  const vPrice = price > eS.at(-1) ? 1 : -1;
+  const vRsi = r < 35 ? 1 : r > 65 ? -1 : 0;
+  const score = vEma + vMacd + vPrice + vRsi;
+  const dir = score >= 2 ? "up" : score <= -2 ? "down" : "flat";
+  return {eF, eS, hist, r, price, vEma, vMacd, vPrice, vRsi, score, dir};
+}
+
+function path(arr, min, max, w, h){
+  return arr.map((v,i)=>{
+    const x = i/(arr.length-1)*w, y = h - (v-min)/((max-min)||1)*h;
+    return (i?"L":"M") + x.toFixed(1) + " " + y.toFixed(1);
+  }).join("");
+}
+function vote(v, upTxt, downTxt, flatTxt){
+  return v>0 ? `<dd class="up">${upTxt}</dd>` : v<0 ? `<dd class="down">${downTxt}</dd>` : `<dd class="flat">${flatTxt}</dd>`;
+}
+
+function render(a, closes){
+  const label = {up:"UP", down:"DOWN", flat:"NEUTRAL"}[a.dir];
+  const idx = a.score + 4;
+  let segs = "";
+  for(let i=0;i<9;i++){
+    const cls = i<3 ? "d" : i>5 ? "u" : "f";
+    segs += `<div class="seg ${cls}${i===idx?" on":""}"></div>`;
+  }
+  const n = 60, pc = closes.slice(-n), es = a.eS.slice(-n);
+  const min = Math.min(...pc, ...es), max = Math.max(...pc, ...es);
+  const dec = a.price > 100 ? 2 : 5;
+  const name = PAIRS.find(p=>p[1]===pair)[0];
+  const t = new Date().toLocaleTimeString();
+  $("out").innerHTML = `
+    <p class="dir ${a.dir}">${label}</p>
+    <p class="meta">${name} · ${tf} · ${a.price.toFixed(dec)} · ${t}</p>
+    <div class="meter" role="img" aria-label="Strength ${a.score} out of 4">${segs}</div>
+    <div class="ends"><span>DOWN</span><span>UP</span></div>
+    <svg class="spark" viewBox="0 0 300 80" preserveAspectRatio="none" aria-hidden="true">
+      <path class="ema" d="${path(es,min,max,300,80)}"/>
+      <path class="price" d="${path(pc,min,max,300,80)}"/>
+    </svg>
+    <dl>
+      <div class="ind"><dt>EMA 9 / EMA 21</dt>${vote(a.vEma,"9 উপরে","9 নিচে","")}</div>
+      <div class="ind"><dt>MACD histogram</dt>${vote(a.vMacd,"positive","negative","")}</div>
+      <div class="ind"><dt>Price / EMA 21</dt>${vote(a.vPrice,"উপরে","নিচে","")}</div>
+      <div class="ind"><dt>RSI 14 · ${a.r.toFixed(1)}</dt>${vote(a.vRsi,"oversold","overbought","মাঝামাঝি")}</div>
+    </dl>`;
+}
+
+$("go").addEventListener("click", async () => {
+  const btn = $("go");
+  btn.disabled = true; btn.textContent = "Scanning…";
+  try{
+    const closes = await getCloses(pair, tf);
+    if(closes.length < 60) throw new Error("data কম");
+    render(analyze(closes), closes);
+  }catch(e){
+    $("out").innerHTML = `<p class="err">Data আনা গেল না (${e.message}). Internet চেক করো। Binance বন্ধ থাকলে VPN দিয়ে চেষ্টা করো।</p>`;
+  }finally{
+    btn.disabled = false; btn.textContent = "Generate";
+  }
+});
+</script>
+</body>
+</html>
